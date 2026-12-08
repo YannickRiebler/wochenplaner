@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wochenplaner</title>
+<style>
+:root{--bg:#eceff3;--card:#fff;--ink:#14202b;--mute:#6b7785;--line:#d9dee5;--acc:#2457d6;--accbg:#e4ecfd;--warn:#d1331f;--warnbg:#fde8e4;--ok:#1f8a5b}
+@media(prefers-color-scheme:dark){:root{--bg:#10161c;--card:#19212a;--ink:#e8edf2;--mute:#91a0af;--line:#2b3641;--acc:#7da3ff;--accbg:#1d2c4d;--warn:#ff8a78;--warnbg:#3a1f1b;--ok:#4fcf97}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Avenir Next","Segoe UI",system-ui,sans-serif;-webkit-text-size-adjust:100%}
+header{display:flex;align-items:center;gap:12px;padding:16px 20px 4px;flex-wrap:wrap}
+.nav{display:flex;gap:4px}
+.nav .ghost{min-width:38px;padding:5px 12px}
+.nav #curW.on{background:var(--accbg);border-color:var(--acc)}
+h1{font-size:22px;margin:0;letter-spacing:-.01em}
+h2{font-size:15px;margin:0 0 10px}
+#kw{color:var(--mute);font-size:14px}
+#status{margin-left:auto;font-size:12px;color:var(--mute)}
+#status.err{color:var(--warn)}
+button{font:inherit;cursor:pointer}
+.ghost{background:none;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:5px 10px}
+main{padding:12px 20px 40px;display:grid;gap:16px}
+#week{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.day,.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px}
+.day{min-height:120px}
+.day.today{border-color:var(--acc);box-shadow:inset 0 3px 0 var(--acc)}
+.day.past{opacity:.7}
+.day h3{margin:0 0 8px;font-size:14px;display:flex;justify-content:space-between;align-items:baseline}
+.day h3 small{color:var(--mute);font-weight:400}
+.over{background:var(--accbg);outline:2px dashed var(--acc)}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;align-items:start}
+.add{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.add input{flex:1;min-width:120px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+.add button{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:8px 14px}
+.drop{min-height:44px;border-radius:8px}
+.item{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;margin-bottom:6px;background:var(--bg);border:1px solid var(--line);border-radius:8px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;word-break:break-word}
+.item .t{flex:1}
+.item.done .t{text-decoration:line-through;color:var(--mute)}
+.item button{background:none;border:0;color:var(--mute);padding:0 2px;font-size:17px;line-height:1}
+.item.lifting{opacity:.35}
+.ghost-el{position:fixed;z-index:99;pointer-events:none;width:200px;box-shadow:0 8px 24px rgba(0,0,0,.25);background:var(--card)}
+.dl{cursor:default}
+.dl .d{font-size:12px;color:var(--mute);white-space:nowrap;text-align:right}
+.dl.soon{border-color:var(--acc)}
+.dl.late{border-color:var(--warn);background:var(--warnbg)}
+.dl.late .d,.dl.soon .d{font-weight:600}
+.dl.late .d{color:var(--warn)}
+.dl.soon .d{color:var(--acc)}
+.empty{color:var(--mute);font-size:13px;padding:4px 2px}
+.hint{color:var(--mute);font-size:12px;margin:8px 0 0}
+dialog{max-width:440px;width:92%;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
+dialog input{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+dialog ol{padding-left:18px;color:var(--mute);font-size:13px}
+dialog menu{display:flex;gap:8px;justify-content:flex-end;padding:0;margin:14px 0 0}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Wochenplaner</h1>
+  <div class="nav"><button class="ghost" id="prevW" aria-label="Vorherige Woche" title="Vorherige Woche (←)">‹</button><button class="ghost" id="curW" title="Zur aktuellen Woche">Heute</button><button class="ghost" id="nextW" aria-label="Nächste Woche" title="Nächste Woche (→)">›</button></div>
+  <span id="kw"></span>
+  <span id="status"></span>
+  <button class="ghost" id="cfgBtn" title="Synchronisierung">Sync</button>
+</header>
+<main>
+  <section id="week" aria-label="Aktuelle Woche"></section>
+  <div class="panels">
+    <section class="panel">
+      <h2>To-dos</h2>
+      <div class="add"><input id="todoIn" placeholder="Neue Aufgabe" maxlength="200"><button id="todoAdd">Hinzufügen</button></div>
+      <div class="drop" id="todoList" data-drop="list"></div>
+      <p class="hint">Ziehen (am Handy: gedrückt halten) auf einen Tag. Doppelklick bzw. Doppeltipp = erledigt. <button class="ghost" id="clearDone">Erledigte entfernen</button></p>
+    </section>
+    <section class="panel">
+      <h2>Deadlines</h2>
+      <div class="add"><input id="dlIn" placeholder="Neue Deadline" maxlength="200"><input id="dlDate" type="date" style="flex:0 0 150px"><button id="dlAdd">Hinzufügen</button></div>
+      <div id="dlList"></div>
+    </section>
+  </div>
+</main>
+
+<dialog id="dlg">
+  <h2>Geräteübergreifend speichern</h2>
+  <p style="margin:0 0 8px;font-size:13px;color:var(--mute)">Die Daten liegen in einem privaten GitHub Gist. Der Token wird nur in diesem Browser gespeichert und muss auf jedem Gerät einmal eingegeben werden.</p>
+  <ol>
+    <li>GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)</li>
+    <li>„Generate new token (classic)“, nur den Haken bei <b>gist</b> setzen</li>
+    <li>Token hier einfügen</li>
+  </ol>
+  <input id="tokIn" type="password" placeholder="ghp_…" autocomplete="off">
+  <menu>
+    <button class="ghost" id="tokOff">Trennen</button>
+    <button class="ghost" id="tokCancel">Schließen</button>
+    <button class="add" style="background:var(--acc);color:#fff;border:0;border-radius:8px;padding:8px 14px" id="tokSave">Verbinden</button>
+  </menu>
+</dialog>
+
+<script>
+const $=s=>document.querySelector(s);
+const KEY='wp_state',CFG='wp_cfg',DIRTY='wp_dirty',FILE='wochenplaner.json',API='https://api.github.com/gists';
+const empty=()=>({todos:[],deadlines:[],updated:0});
+let S;try{S=JSON.parse(localStorage.getItem(KEY))||empty()}catch(e){S=empty()}
+let cfg;try{cfg=JSON.parse(localStorage.getItem(CFG))||{}}catch(e){cfg={}}
+let dirty=localStorage.getItem(DIRTY)==='1',busy=false,pushTimer;
+
+/* ---------- Datum ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parse=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+// Ein "Tag" endet um 2:00 Uhr nachts
+const today=()=>iso(new Date(Date.now()-2*36e5));
+let wo=0; // angezeigte Woche relativ zur aktuellen (0 = diese Woche)
+function weekDays(o=0){const t=parse(today()),off=(t.getDay()+6)%7;return[...Array(7)].map((_,i)=>{const d=new Date(t);d.setDate(t.getDate()-off+i+7*o);return iso(d)})}
+const WD=['So','Mo','Di','Mi','Do','Fr','Sa'];
+const diffDays=(a,b)=>Math.round((parse(a)-parse(b))/864e5);
+function kw(d){const t=new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()));const n=t.getUTCDay()||7;t.setUTCDate(t.getUTCDate()+4-n);const y=new Date(Date.UTC(t.getUTCFullYear(),0,1));return Math.ceil(((t-y)/864e5+1)/7)}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+
+/* ---------- Zustand ---------- */
+function rollover(){
+  const t=today();let ch=false;
+  S.todos.forEach(x=>{if(x.day&&!x.done&&x.day<t){x.day=t;ch=true}});
+  const n=S.todos.length;S.todos=S.todos.filter(x=>!(x.done&&x.day&&diffDays(t,x.day)>120));
+  const m=S.deadlines.length;S.deadlines=S.deadlines.filter(x=>!(x.done&&diffDays(t,x.date)>7));
+  return ch||n!==S.todos.length||m!==S.deadlines.length;
+}
+function save(){
+  S.updated=Date.now();dirty=true;
+  localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(DIRTY,'1');
+  render();clearTimeout(pushTimer);pushTimer=setTimeout(push,1000);
+}
+
+/* ---------- Rendering ---------- */
+function item(x,kind,extra){
+  const d=document.createElement('div');d.className='item'+(x.done?' done':'');d.dataset.id=x.id;d.dataset.kind=kind;
+  const s=document.createElement('span');s.className='t';s.textContent=x.text;d.append(s);
+  if(extra)d.append(extra);
+  const b=document.createElement('button');b.textContent='×';b.title='Löschen';b.setAttribute('aria-label','Löschen');
+  b.onclick=e=>{e.stopPropagation();if(kind==='todo')S.todos=S.todos.filter(y=>y.id!==x.id);else S.deadlines=S.deadlines.filter(y=>y.id!==x.id);save()};
+  d.append(b);return d;
+}
+function render(){
+  const t=today(),days=weekDays(wo);
+  $('#curW').classList.toggle('on',wo===0);
+  $('#kw').textContent='KW '+kw(parse(days[0]))+' · '+parse(days[0]).toLocaleDateString('de-DE',{day:'numeric',month:'long'})+' – '+parse(days[6]).toLocaleDateString('de-DE',{day:'numeric',month:'long'});
+  const wk=$('#week');wk.textContent='';
+  days.forEach(ds=>{
+    const el=document.createElement('div');el.className='day'+(ds===t?' today':'')+(ds<t?' past':'');el.dataset.drop=ds;
+    const d=parse(ds);const h=document.createElement('h3');
+    h.innerHTML='<span></span><small></small>';h.firstChild.textContent=WD[d.getDay()];h.lastChild.textContent=d.getDate()+'.'+(d.getMonth()+1)+'.';
+    el.append(h);
+    S.todos.filter(x=>x.day===ds).forEach(x=>el.append(item(x,'todo')));
+    wk.append(el);
+  });
+  const tl=$('#todoList');tl.textContent='';
+  const open=S.todos.filter(x=>!x.day);
+  open.forEach(x=>tl.append(item(x,'todo')));
+  if(!open.length){const e=document.createElement('div');e.className='empty';e.textContent='Keine offenen Aufgaben. Neue oben eintragen.';tl.append(e)}
+  const dl=$('#dlList');dl.textContent='';
+  const vis=S.deadlines.filter(x=>!(x.done&&x.date<t)).sort((a,b)=>a.date.localeCompare(b.date)||a.text.localeCompare(b.text));
+  vis.forEach(x=>{
+    const n=diffDays(x.date,t);
+    const d=document.createElement('span');d.className='d';
+    const dt=parse(x.date);
+    d.textContent=WD[dt.getDay()]+', '+dt.getDate()+'.'+(dt.getMonth()+1)+'.\n'+(n<0?'überfällig':n===0?'heute':n===1?'morgen':'in '+n+' Tagen');
+    d.style.whiteSpace='pre';
+    const el=item(x,'deadline',d);el.classList.add('dl');
+    if(!x.done){if(n<0)el.classList.add('late');else if(n<=2)el.classList.add('soon')}
+    dl.append(el);
+  });
+  if(!vis.length){const e=document.createElement('div');e.className='empty';e.textContent='Keine Deadlines. Text und Datum eintragen.';dl.append(e)}
+}
+
+/* ---------- Eingabe ---------- */
+function addTodo(){const v=$('#todoIn').value.trim();if(!v)return;S.todos.push({id:uid(),text:v,done:false,day:null});$('#todoIn').value='';save()}
+function addDl(){const v=$('#dlIn').value.trim(),d=$('#dlDate').value;if(!v||!d){(!d?$('#dlDate'):$('#dlIn')).focus();return}S.deadlines.push({id:uid(),text:v,date:d,done:false});$('#dlIn').value='';save()}
+$('#todoAdd').onclick=addTodo;$('#dlAdd').onclick=addDl;
+$('#todoIn').onkeydown=e=>{if(e.key==='Enter')addTodo()};
+$('#dlIn').onkeydown=e=>{if(e.key==='Enter')addDl()};
+$('#dlDate').value=today();
+const go=n=>{wo=n===0?0:wo+n;render()};
+$('#prevW').onclick=()=>go(-1);$('#nextW').onclick=()=>go(1);$('#curW').onclick=()=>go(0);
+document.addEventListener('keydown',e=>{
+  if(e.target.closest('input,dialog,textarea')||e.altKey||e.ctrlKey||e.metaKey)return;
+  if(e.key==='ArrowLeft')go(-1);else if(e.key==='ArrowRight')go(1);
+});
+$('#clearDone').onclick=()=>{S.todos=S.todos.filter(x=>!(x.done&&!x.day));save()};
+
+/* ---------- Drag & Drop (Maus + Touch) und Doppelklick/Doppeltipp ---------- */
+let drag=null,lastTap={id:'',t:0},scrollSpeed=0,scrollTimer;
+document.addEventListener('contextmenu',e=>{if(e.target.closest('.item'))e.preventDefault()});
+document.addEventListener('pointerdown',e=>{
+  if(e.button>0)return;
+  const it=e.target.closest('.item');if(!it||e.target.closest('button'))return;
+  drag={x:e.clientX,y:e.clientY,id:it.dataset.id,kind:it.dataset.kind,el:it,touch:e.pointerType==='touch',active:false,ghost:null,target:null};
+  if(drag.touch&&drag.kind==='todo')drag.timer=setTimeout(begin,260);
+});
+function begin(){
+  if(!drag||drag.active||drag.kind!=='todo')return;
+  drag.active=true;drag.el.classList.add('lifting');
+  const g=drag.el.cloneNode(true);g.classList.add('ghost-el');document.body.append(g);drag.ghost=g;place(drag.x,drag.y);
+  if(navigator.vibrate)navigator.vibrate(15);
+  scrollTimer=setInterval(()=>{if(scrollSpeed)window.scrollBy(0,scrollSpeed)},16);
+}
+function place(x,y){drag.ghost.style.left=(x-100)+'px';drag.ghost.style.top=(y-16)+'px'}
+document.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(!drag.active){
+    if(Math.hypot(dx,dy)>(drag.touch?10:5)){
+      if(drag.touch){clearTimeout(drag.timer);drag=null}
+      else if(drag.kind==='todo'){drag.x=e.clientX;drag.y=e.clientY;begin()}
+    }
+    return;
+  }
+  drag.x=e.clientX;drag.y=e.clientY;place(e.clientX,e.clientY);
+  const under=document.elementFromPoint(e.clientX,e.clientY),t=under&&under.closest('[data-drop]');
+  if(t!==drag.target){if(drag.target)drag.target.classList.remove('over');if(t)t.classList.add('over');drag.target=t}
+  scrollSpeed=e.clientY<70?-12:e.clientY>innerHeight-70?12:0;
+});
+document.addEventListener('touchmove',e=>{if(drag&&drag.active)e.preventDefault()},{passive:false});
+function end(cancel){
+  if(!drag)return;
+  clearTimeout(drag.timer);clearInterval(scrollTimer);scrollSpeed=0;
+  const d=drag;drag=null;
+  if(d.active){
+    d.ghost.remove();d.el.classList.remove('lifting');
+    if(d.target){d.target.classList.remove('over');
+      if(!cancel){const x=S.todos.find(y=>y.id===d.id);const v=d.target.dataset.drop==='list'?null:d.target.dataset.drop;if(x&&x.day!==v){x.day=v;save()}}}
+    return;
+  }
+  if(cancel)return;
+  const now=Date.now();
+  if(lastTap.id===d.id&&now-lastTap.t<400){
+    lastTap={id:'',t:0};
+    const list=d.kind==='todo'?S.todos:S.deadlines,x=list.find(y=>y.id===d.id);
+    if(x){x.done=!x.done;save()}
+  }else lastTap={id:d.id,t:now};
+}
+document.addEventListener('pointerup',()=>end(false));
+document.addEventListener('pointercancel',()=>end(true));
+
+/* ---------- Synchronisierung über privaten GitHub Gist ---------- */
+const H=()=>({Authorization:'Bearer '+cfg.token,Accept:'application/vnd.github+json'});
+function status(msg,err){const s=$('#status');s.textContent=msg;s.className=err?'err':''}
+const hm=()=>new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+async function ensureGist(){
+  if(cfg.gist)return;
+  const r=await fetch(API+'?per_page=100',{headers:H(),cache:'no-store'});
+  if(!r.ok)throw new Error(r.status===401?'Token ungültig':'Fehler '+r.status);
+  const g=(await r.json()).find(g=>g.files&&g.files[FILE]);
+  if(g)cfg.gist=g.id;
+  else{
+    const c=await fetch(API,{method:'POST',headers:H(),body:JSON.stringify({description:'Wochenplaner Daten',public:false,files:{[FILE]:{content:JSON.stringify(S)}}})});
+    if(!c.ok)throw new Error('Gist konnte nicht erstellt werden');
+    cfg.gist=(await c.json()).id;dirty=false;localStorage.setItem(DIRTY,'0');
+  }
+  localStorage.setItem(CFG,JSON.stringify(cfg));
+}
+async function pull(){
+  if(!cfg.token||busy||dirty||drag)return;
+  busy=true;
+  try{
+    await ensureGist();
+    const r=await fetch(API+'/'+cfg.gist,{headers:H(),cache:'no-store'});
+    if(!r.ok)throw new Error('Fehler '+r.status);
+    const f=(await r.json()).files[FILE];
+    const R=JSON.parse(f.truncated?await (await fetch(f.raw_url)).text():f.content);
+    if(R.updated>S.updated&&!dirty){S=R;rollover();localStorage.setItem(KEY,JSON.stringify(S));render()}
+    status('Synchronisiert '+hm());
+  }catch(e){status('Sync-Fehler: '+e.message,1)}
+  busy=false;
+}
+async function push(){
+  if(!cfg.token)return;
+  if(busy){pushTimer=setTimeout(push,800);return}
+  busy=true;
+  try{
+    await ensureGist();
+    const r=await fetch(API+'/'+cfg.gist,{method:'PATCH',headers:H(),body:JSON.stringify({files:{[FILE]:{content:JSON.stringify(S)}}})});
+    if(!r.ok)throw new Error('Fehler '+r.status);
+    dirty=false;localStorage.setItem(DIRTY,'0');status('Gespeichert '+hm());
+  }catch(e){status('Sync-Fehler: '+e.message,1)}
+  busy=false;
+}
+const dlg=$('#dlg');
+$('#cfgBtn').onclick=()=>{$('#tokIn').value='';dlg.showModal()};
+$('#tokCancel').onclick=()=>dlg.close();
+$('#tokSave').onclick=async()=>{
+  const v=$('#tokIn').value.trim();if(!v)return;
+  cfg={token:v};localStorage.setItem(CFG,JSON.stringify(cfg));dlg.close();
+  status('Verbinde …');
+  // Erstverbindung: vorhandene Daten aus dem Gist laden, sonst lokale hochladen
+  const local=S.updated;dirty=false;await pull();
+  if(cfg.gist&&S.updated===local&&local>0){dirty=true;push()}
+};
+$('#tokOff').onclick=()=>{cfg={};localStorage.removeItem(CFG);status('Nur lokal gespeichert');dlg.close()};
+
+/* ---------- Start ---------- */
+if(rollover())save();else render();
+if(!cfg.token)status('Nur lokal gespeichert – „Sync“ einrichten');
+else{status('Synchronisiere …');if(dirty)push();else pull()}
+setInterval(()=>{if(!drag&&rollover())save();else if(!drag)render()},60000);
+setInterval(pull,30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(!drag&&rollover())save();pull()}});
+</script>
+</body>
+</html>
